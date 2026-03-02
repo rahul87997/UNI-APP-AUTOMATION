@@ -1,0 +1,30 @@
+{
+  "properties": [
+    {
+      "name": "chapter ealing, london",
+      "expectedName": "Chapter Ealing, London",
+      "expectedLocation": "3, Victoria Rd, 伦敦, W3 6UN, 英国",
+      "city": "London",
+      "country": "UK"
+    },
+    {
+      "name": "student castle york",
+      "expectedName": "Student Castle York",
+      "expectedLocation": "Sample Address",
+      "city": "York",
+      "country": "UK"
+    }
+  ],
+  "cities": [
+    {
+      "name": "London",
+      "canonical_name": "london-uk",
+      "country": "UK"
+    },
+    {
+      "name": "Manchester",
+      "canonical_name": "manchester-uk",
+      "country": "UK"
+    }
+  ]
+}
