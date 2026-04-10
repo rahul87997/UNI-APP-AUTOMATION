@@ -1,144 +1,432 @@
-const BasePage = require('../core/BasePage');
+const driver = require('../core/MiniProgramDriver');
 const logger = require('../utils/logger');
 
-/**
- * Search Page Object
- */
-class SearchPage extends BasePage {
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+class SearchPage {
   constructor() {
-    super();
-    this.pagePath = 'pages/SearchFeature/SearchFeature';
+    this.miniProgram = null;
+    this.page = null;
   }
 
-  // Selectors
-  get selectors() {
+  selectors = {
+    searchField: '.search-field',
+    searchInput: '.searchInput',
+    searchResults: '.search-results-wrapper',
+    searchResultItem: '.search-results-wrapper .list-item',
+    searchResultsHeader: '.search-results-header',
+    searchResultsCount: '.search-results-count',
+    propertyCard: '.search-card',
+    propertyCardName: '.search-card .property-name',
+    propertyCardImage: '.property-card .property-image',
+    propertyCardAmount: '.property-card .property-price',
+    propertyCardLocation: '.property-card .property-location',
+    propertyCardDistance: '.property-card .distance-info',
+    propertyCardShortlistIcon: '.property-card .shortlist-icon',
+    propertyCardWalkingETA: '.property-card .walking-eta',
+    propertyCardDrivingETA: '.property-card .driving-eta',
+    propertyCardTrainETA: '.property-card .train-eta',
+    propertyCardTags: '.property-card .property-tags .tag',
+    propertyCardCarousel: '.property-card .carousel',
+    propertyCardCarouselIndicator: '.property-card .carousel-indicator',
+    propertyCardCarouselArrowLeft: '.property-card .carousel-arrow-left',
+    propertyCardCarouselArrowRight: '.property-card .carousel-arrow-right',
+    enquireButton: '.property-card .enquire-btn',
+    propertyName: '.property-heading',
+    propertyAmount: '.property-price',
+    propertyAddress: '.property-location',
+    propertyDistanceFrom: '.distance-from',
+    propertyWalkingETA: '.travel-eta .walking',
+    propertyDrivingETA: '.travel-eta .driving',
+    propertyTrainETA: '.travel-eta .train',
+    propertyTags: '.property-tags .tag',
+    backButton: '.back-btn',
+    filterUniversity: '.filter-university',
+    filterLocality: '.filter-locality',
+    quickFilter: '.quick-filter',
+    leadForm: '.lead-form',
+    leadFormModal: '.lead-form-modal',
+    happyFlowLeadForm: '.happy-flow-lead-form',
+    leadFormImage: '.lead-form .property-image',
+    leadFormCloseBtn: '.lead-form .close-btn',
+    leadFormCrossBtn: '.lead-form .cross-btn',
+    leadFormNextBtn: '.lead-form .next-btn',
+    leadFormSubmitBtn: '.lead-form .submit-btn',
+    fullNameInput: '.lead-form input[name="fullName"]',
+    emailInput: '.lead-form input[name="email"]',
+    countryCodeSelect: '.lead-form .country-code-select',
+    phoneInput: '.lead-form input[name="phone"]',
+    messageInput: '.lead-form textarea[name="message"]',
+    termsLink: '.lead-form .terms-link',
+    privacyLink: '.lead-form .privacy-link',
+    leadFormError: '.lead-form .error-message',
+    leadFormFieldError: '.lead-form .field-error',
+    servicesSectionLeadForm: '.services-section .lead-form',
+    loginModalBackdrop: '.bottom-sheet-backdrop',
+    loginModalCloseBtn: '.bottom-sheet-backdrop .close-btn'
+  };
+
+  Filter = {
+    University: 'university',
+    Locality: 'locality',
+    City: 'city'
+  };
+
+  FilterType = {
+    QuickFilter: 'quickFilter',
+    AdvancedFilter: 'advancedFilter'
+  };
+
+  async init() {
+    this.miniProgram = driver.getInstance();
+    this.page = await this.miniProgram.currentPage();
+    return this;
+  }
+
+  async closeLoginModalIfPresent() {
+    try {
+      const backdrop = await this.page.$(this.selectors.loginModalBackdrop);
+      if (backdrop) {
+        const closeBtn = await this.page.$(this.selectors.loginModalCloseBtn);
+        if (closeBtn) {
+          await closeBtn.tap();
+          await sleep(1000);
+        }
+      }
+    } catch (e) {}
+  }
+
+  async navigateToHome() {
+    await this.miniProgram.reLaunch('/pages/Home/Home');
+    await sleep(2000);
+    this.page = await this.miniProgram.currentPage();
+    await this.closeLoginModalIfPresent();
+    return this.page;
+  }
+
+  async searchAndNavigate(searchTerm) {
+    const searchField = await this.page.$(this.selectors.searchField);
+    await searchField.tap();
+    await sleep(2000);
+
+    const searchPage = await this.miniProgram.currentPage();
+    const searchInput = await searchPage.$(this.selectors.searchInput);
+    await searchInput.input(searchTerm);
+    await sleep(2000);
+
+    const firstResult = await searchPage.$(this.selectors.searchResultItem);
+    await firstResult.tap();
+    await sleep(2000);
+
+    this.page = await this.miniProgram.currentPage();
+    return this.page;
+  }
+
+  async getDataFromPropertyCard(index = 0) {
+    const propertyCards = await this.page.$$(this.selectors.propertyCard);
+    if (propertyCards.length <= index) return null;
+
+    const card = propertyCards[index];
+    const nameEl = await card.$(this.selectors.propertyCardName.split(' ').pop());
+    const propertyName = nameEl ? await nameEl.text() : '';
+
+    return { propertyName, index };
+  }
+
+  async clickEnquireButtonAt(index = 0) {
+    const enquireButtons = await this.page.$(this.selectors.enquireButton);
+    if (enquireButtons.length > index) {
+      await enquireButtons[index].tap();
+      await sleep(1500);
+    }
+  }
+
+  async isLeadFormOpened() {
+    const leadForm = await this.page.$(this.selectors.leadForm);
+    return leadForm !== null;
+  }
+
+  async isHappyFlowLeadForm() {
+    const happyFlow = await this.page.$(this.selectors.happyFlowLeadForm);
+    return happyFlow !== null;
+  }
+
+  async clickCrossButtonLeadForm() {
+    const crossBtn = await this.page.$(this.selectors.leadFormCrossBtn);
+    if (!crossBtn) {
+      const closeBtn = await this.page.$(this.selectors.leadFormCloseBtn);
+      if (closeBtn) await closeBtn.tap();
+    } else {
+      await crossBtn.tap();
+    }
+    await sleep(1000);
+  }
+
+  async clickNextButton() {
+    const nextBtn = await this.page.$(this.selectors.leadFormNextBtn);
+    if (nextBtn) {
+      await nextBtn.tap();
+    } else {
+      const submitBtn = await this.page.$(this.selectors.leadFormSubmitBtn);
+      if (submitBtn) await submitBtn.tap();
+    }
+    await sleep(1000);
+  }
+
+  async getCountOfLeadFormErrors() {
+    const errors = await this.page.$(this.selectors.leadFormFieldError);
+    return errors.length;
+  }
+
+  async fillLeadFormField(selector, value) {
+    const field = await this.page.$(selector);
+    if (field) {
+      await field.input(value);
+      await sleep(300);
+    }
+  }
+
+  async clearLeadFormField(selector) {
+    const field = await this.page.$(selector);
+    if (field) {
+      await field.input('');
+      await sleep(300);
+    }
+  }
+
+  async removeCountryCode() {
+    await this.clearLeadFormField(this.selectors.countryCodeSelect);
+  }
+
+  async submitIncompleteLeadForm(leadDetails, fieldToSkip) {
+    await this.clearLeadFormField(this.selectors.fullNameInput);
+    await this.clearLeadFormField(this.selectors.emailInput);
+    await this.clearLeadFormField(this.selectors.phoneInput);
+
+    if (fieldToSkip > 0) {
+      await this.fillLeadFormField(this.selectors.fullNameInput, leadDetails.fullName);
+    }
+    if (fieldToSkip > 1) {
+      await this.fillLeadFormField(this.selectors.emailInput, leadDetails.email);
+    }
+    if (fieldToSkip > 2) {
+      await this.fillLeadFormField(this.selectors.countryCodeSelect, leadDetails.countryCode);
+    }
+    if (fieldToSkip > 3) {
+      await this.fillLeadFormField(this.selectors.phoneInput, leadDetails.phoneNumber);
+    }
+
+    await this.clickNextButton();
+  }
+
+  async clickTermsLink() {
+    const termsLink = await this.page.$(this.selectors.termsLink);
+    if (termsLink) {
+      await termsLink.tap();
+      await sleep(2000);
+    }
+  }
+
+  async clickPrivacyLink() {
+    const privacyLink = await this.page.$(this.selectors.privacyLink);
+    if (privacyLink) {
+      await privacyLink.tap();
+      await sleep(2000);
+    }
+  }
+
+  async verifyServicesSectionLeadForm() {
+    const servicesForm = await this.page.$(this.selectors.servicesSectionLeadForm);
+    return servicesForm !== null;
+  }
+
+  isApp() {
+    return false;
+  }
+
+  async scrollTillLastInventoryCard() {
+    let previousCount = 0;
+    let currentCount = 0;
+    let attempts = 0;
+    const maxAttempts = 10;
+
+    do {
+      previousCount = currentCount;
+      const cards = await this.page.$(this.selectors.propertyCard);
+      currentCount = cards.length;
+      
+      if (currentCount > 0) {
+        await this.page.scrollTo(this.selectors.propertyCard + ':last-child');
+        await sleep(1500);
+      }
+      
+      attempts++;
+    } while (currentCount > previousCount && attempts < maxAttempts);
+
+    logger.info(`Loaded ${currentCount} property cards`);
+    return currentCount;
+  }
+
+  async getAllPropertyNamesAndLinks() {
+    const cards = await this.page.$(this.selectors.propertyCard);
+    const properties = [];
+    
+    for (let i = 0; i < cards.length; i++) {
+      const nameEl = await cards[i].$(this.selectors.propertyCardName.split(' ').pop());
+      const name = nameEl ? await nameEl.text() : '';
+      properties.push({ name, index: i });
+    }
+    
+    return properties;
+  }
+
+  async getListedPropertyCount() {
+    const countEl = await this.page.$(this.selectors.searchResultsCount);
+    if (countEl) {
+      const text = await countEl.text();
+      const match = text.match(/\d+/);
+      return match ? parseInt(match[0]) : 0;
+    }
+    return 0;
+  }
+
+  async getPropertyCardData(index) {
+    const cards = await this.page.$(this.selectors.propertyCard);
+    if (cards.length <= index) return null;
+
+    const card = cards[index];
+    const nameEl = await card.$('.property-name');
+    const amountEl = await card.$('.property-price');
+    const locationEl = await card.$('.property-location');
+    const distanceEl = await card.$('.distance-info');
+
     return {
-      searchInput: '.searchInput',
-      searchResults: '.search-results-wrapper',
-      firstResult: '.search-results-wrapper .list-item',
-      loadingSpinner: '.loading-wrapper',
-      backButton: '[data-testid="search-modal-back-button"]',
-      noResults: '.defTextContainer'
+      propertyName: nameEl ? await nameEl.text() : '',
+      propertyAmount: amountEl ? await amountEl.text() : '',
+      propertyLocation: locationEl ? await locationEl.text() : '',
+      distanceFromCityCenter: distanceEl ? await distanceEl.text() : ''
     };
   }
 
-  /**
-   * Wait for search page to load
-   */
-  async waitForPageLoad() {
-    logger.step('Waiting for Search page to load');
-    await super.waitForPageLoad(this.pagePath);
-    await this.waitForElement(this.selectors.searchInput);
+  async getTravelETAOnSearchPage(index) {
+    const cards = await this.page.$(this.selectors.propertyCard);
+    if (cards.length <= index) return null;
+
+    const card = cards[index];
+    const walkingEl = await card.$('.walking-eta');
+    const drivingEl = await card.$('.driving-eta');
+    const trainEl = await card.$('.train-eta');
+
+    return {
+      walkingETA: walkingEl ? await walkingEl.text() : '',
+      drivingETA: drivingEl ? await drivingEl.text() : '',
+      trainETA: trainEl ? await trainEl.text() : ''
+    };
   }
 
-  /**
-   * Search for a query
-   * @param {string} query - Search query
-   */
-  async searchFor(query) {
-    logger.step(`Searching for: ${query}`);
-    await this.type(this.selectors.searchInput, query);
-    await this.waitForSearchResults();
-  }
-
-  /**
-   * Wait for search results to appear
-   */
-  async waitForSearchResults() {
-    logger.step('Waiting for search results');
+  getUniqueRandomIntsFromInterval(min, max, count) {
+    const result = [];
+    const range = max - min + 1;
+    const actualCount = Math.min(count, range);
     
-    // Wait for loading to disappear
-    try {
-      await this.waitForElementToDisappear(this.selectors.loadingSpinner, 5000);
-    } catch (error) {
-      // Loading spinner might not appear for cached results
-      logger.debug('Loading spinner not found or already disappeared');
-    }
-    
-    // Wait for results to appear
-    await this.waitForElement(this.selectors.searchResults, 10000);
-    logger.info('Search results loaded');
-  }
-
-  /**
-   * Click first search result
-   */
-  async clickFirstResult() {
-    logger.step('Clicking first search result');
-    await this.click(this.selectors.firstResult);
-  }
-
-  /**
-   * Click result by index
-   * @param {number} index - Result index (0-based)
-   */
-  async clickResultByIndex(index) {
-    logger.step(`Clicking search result at index: ${index}`);
-    const results = await this.getElements(this.selectors.firstResult);
-    
-    if (results.length <= index) {
-      throw new Error(`Result index ${index} out of bounds. Found ${results.length} results.`);
-    }
-    
-    await results[index].tap();
-  }
-
-  /**
-   * Get search results count
-   * @returns {Promise<number>} Number of results
-   */
-  async getResultsCount() {
-    logger.step('Getting search results count');
-    const results = await this.getElements(this.selectors.firstResult);
-    const count = results.length;
-    logger.info(`Found ${count} search results`);
-    return count;
-  }
-
-  /**
-   * Get all result names
-   * @returns {Promise<Array<string>>} Array of result names
-   */
-  async getAllResultNames() {
-    logger.step('Getting all result names');
-    const results = await this.getElements(this.selectors.firstResult);
-    const names = [];
-    
-    for (const result of results) {
-      try {
-        const text = await result.text();
-        names.push(text);
-      } catch (error) {
-        logger.warn('Failed to get result text', { error: error.message });
+    while (result.length < actualCount) {
+      const num = Math.floor(Math.random() * range) + min;
+      if (!result.includes(num)) {
+        result.push(num);
       }
     }
     
-    logger.info(`Got ${names.length} result names`);
-    return names;
+    return result;
   }
 
-  /**
-   * Click back button
-   */
-  async clickBack() {
-    logger.step('Clicking back button');
-    await this.click(this.selectors.backButton);
+  async openPropertyAtPosition(index) {
+    const cards = await this.page.$(this.selectors.propertyCard);
+    if (cards.length >= index) {
+      await cards[index - 1].tap();
+      await sleep(2000);
+      this.page = await this.miniProgram.currentPage();
+      return this.page;
+    }
+    return null;
   }
 
-  /**
-   * Check if no results message is displayed
-   * @returns {Promise<boolean>}
-   */
-  async isNoResultsDisplayed() {
-    return await this.isElementPresent(this.selectors.noResults, 2000);
+  async getTravelETAOnPropertyPage() {
+    const walkingEl = await this.page.$(this.selectors.propertyWalkingETA);
+    const drivingEl = await this.page.$(this.selectors.propertyDrivingETA);
+    const trainEl = await this.page.$(this.selectors.propertyTrainETA);
+
+    return {
+      walkingETA: walkingEl ? await walkingEl.text() : '',
+      drivingETA: drivingEl ? await drivingEl.text() : '',
+      trainETA: trainEl ? await trainEl.text() : ''
+    };
   }
 
-  /**
-   * Verify search page is displayed
-   * @returns {Promise<boolean>}
-   */
-  async isDisplayed() {
-    return await this.isOnPage(this.pagePath);
+  async isElementVisibleAtIndex(selector, index) {
+    const cards = await this.page.$(this.selectors.propertyCard);
+    if (cards.length <= index) return false;
+    
+    const card = cards[index];
+    const element = await card.$(selector.split(' ').pop());
+    return element !== null;
+  }
+
+  async getPropertyCardTags(index) {
+    const cards = await this.page.$(this.selectors.propertyCard);
+    if (cards.length < index) return [];
+
+    const card = cards[index - 1];
+    const tagElements = await card.$('.tag');
+    const tags = [];
+    
+    for (const tagEl of tagElements) {
+      const text = await tagEl.text();
+      tags.push(text);
+    }
+    
+    return tags;
+  }
+
+  async applyFilter(filterType, filterMethod) {
+    let filterName = '';
+    
+    if (filterType === this.Filter.University) {
+      const filterEl = await this.page.$(this.selectors.filterUniversity);
+      if (filterEl) {
+        filterName = await filterEl.text();
+        await filterEl.tap();
+        await sleep(1500);
+      }
+    } else if (filterType === this.Filter.Locality) {
+      const filterEl = await this.page.$(this.selectors.filterLocality);
+      if (filterEl) {
+        filterName = await filterEl.text();
+        await filterEl.tap();
+        await sleep(1500);
+      }
+    }
+    
+    return filterName;
+  }
+
+  async getElement(selector) {
+    return await this.page.$(selector);
+  }
+
+  async getElements(selector) {
+    return await this.page.$$(selector);
+  }
+
+  async getCurrentPage() {
+    this.page = await this.miniProgram.currentPage();
+    return this.page;
+  }
+
+  async navigateBack() {
+    await this.miniProgram.navigateBack();
+    await sleep(1500);
+    this.page = await this.miniProgram.currentPage();
+    return this.page;
   }
 }
 

@@ -1,35 +1,62 @@
 const automator = require('miniprogram-automator');
 const logger = require('../utils/logger');
-const config = require('../../config/default.config');
 
-// Load environment variables
 require('dotenv').config();
 
-/**
- * Wrapper class for miniprogram-automator
- * Provides singleton instance and enhanced functionality
- */
 class MiniProgramDriver {
   constructor() {
     this.miniProgram = null;
     this.isLaunched = false;
     this.connectionHealthy = false;
     
-    // Configuration from environment
     this.config = {
-      cliPath: process.env.WECHAT_CLI_PATH || '/Applications/wechatwebdevtools.app/Contents/MacOS/cli',
-      projectPath: process.env.MP_PROJECT_PATH || '/Users/amberuser/Desktop/uni-app-automation/amber-uni-app/dist/build/mp-weixin',
-      port: parseInt(process.env.MP_PORT) || 22645
+      cliPath: '/Applications/wechatwebdevtools.app/Contents/MacOS/cli',
+      projectPath: '/Users/amberuser/Desktop/uni-app-automation/amber-uni-app/dist/build/mp-weixin',
+      port: 57809
+      // port: 42792
     };
   }
 
-  /**
-   * Launch the miniprogram
-   * @returns {Promise<Object>} miniProgram instance
-   */
+  async connect() {
+    if (this.isLaunched && this.miniProgram) {
+      const isHealthy = await this.checkConnectionHealth();
+      if (isHealthy) {
+        logger.info('Miniprogram already connected and healthy, reusing instance');
+        return this.miniProgram;
+      } else {
+        logger.warn('Existing connection unhealthy, reconnecting...');
+        await this.forceClose();
+      }
+    }
+
+    try {
+      logger.info(`Connecting to miniprogram on port ${this.config.port}...`);
+      
+      this.miniProgram = await automator.connect({
+        wsEndpoint: `ws://127.0.0.1:${this.config.port}`
+      });
+      
+      logger.info('Connected to existing miniprogram instance');
+      await this.sleep(2000);
+      
+      const isHealthy = await this.verifyConnectionWithRetry(3);
+      if (!isHealthy) {
+        throw new Error('Connection verification failed');
+      }
+      
+      this.isLaunched = true;
+      this.connectionHealthy = true;
+      logger.info('Miniprogram connection verified successfully');
+      
+      return this.miniProgram;
+    } catch (error) {
+      logger.error('Failed to connect to miniprogram', { error: error.message });
+      throw new Error(`Failed to connect to miniprogram: ${error.message}`);
+    }
+  }
+
   async launch() {
     if (this.isLaunched && this.miniProgram) {
-      // Verify existing connection is still healthy
       const isHealthy = await this.checkConnectionHealth();
       if (isHealthy) {
         logger.info('Miniprogram already launched and connection healthy, reusing instance');
@@ -40,11 +67,35 @@ class MiniProgramDriver {
       }
     }
 
+    // First try to connect to already running DevTools
+    try {
+      logger.info(`Trying to connect to existing DevTools on port ${this.config.port}...`);
+      
+      this.miniProgram = await automator.connect({
+        wsEndpoint: `ws://127.0.0.1:${this.config.port}`
+      });
+      
+      logger.info('Connected to existing miniprogram instance');
+      await this.sleep(2000);
+      
+      const isHealthy = await this.verifyConnectionWithRetry(3);
+      if (isHealthy) {
+        this.isLaunched = true;
+        this.connectionHealthy = true;
+        logger.info('Miniprogram connection verified successfully');
+        return this.miniProgram;
+      }
+    } catch (connectError) {
+      logger.info('Could not connect to existing DevTools, will try to launch...');
+    }
+
+    // If connect fails, try to launch
     try {
       logger.info('Launching miniprogram...', {
         cliPath: this.config.cliPath,
         projectPath: this.config.projectPath,
-        port: this.config.port
+        port: this.config.port,
+        launchTimeout: 30000,
       });
 
       this.miniProgram = await automator.launch({
@@ -53,11 +104,9 @@ class MiniProgramDriver {
         port: this.config.port
       });
       
-      // Wait for DevTools to fully initialize
       logger.info('Waiting for DevTools to initialize...');
       await this.sleep(5000);
       
-      // Verify connection is healthy
       const isHealthy = await this.verifyConnectionWithRetry(3);
       if (!isHealthy) {
         throw new Error('Connection verification failed after launch');
@@ -75,10 +124,6 @@ class MiniProgramDriver {
     }
   }
 
-  /**
-   * Check if connection is healthy by making a simple API call
-   * @returns {Promise<boolean>}
-   */
   async checkConnectionHealth() {
     if (!this.miniProgram) return false;
     
@@ -91,11 +136,6 @@ class MiniProgramDriver {
     }
   }
 
-  /**
-   * Verify connection with retry logic
-   * @param {number} maxRetries - Maximum number of retries
-   * @returns {Promise<boolean>}
-   */
   async verifyConnectionWithRetry(maxRetries = 3) {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       logger.info(`Connection verification attempt ${attempt}/${maxRetries}`);
@@ -115,25 +155,17 @@ class MiniProgramDriver {
     return false;
   }
 
-  /**
-   * Force close without error handling
-   */
   async forceClose() {
     try {
       if (this.miniProgram) {
         await this.miniProgram.close();
       }
-    } catch (e) {
-      // Ignore errors during force close
-    }
+    } catch (e) {}
     this.miniProgram = null;
     this.isLaunched = false;
     this.connectionHealthy = false;
   }
 
-  /**
-   * Close the miniprogram
-   */
   async close() {
     if (!this.miniProgram) {
       logger.warn('No miniprogram instance to close');
@@ -149,17 +181,12 @@ class MiniProgramDriver {
       logger.info('Miniprogram closed successfully');
     } catch (error) {
       logger.error('Failed to close miniprogram', { error: error.message });
-      // Force cleanup even on error
       this.miniProgram = null;
       this.isLaunched = false;
       this.connectionHealthy = false;
     }
   }
 
-  /**
-   * Get current page with connection recovery
-   * @returns {Promise<Object>} Current page instance
-   */
   async getCurrentPage() {
     if (!this.miniProgram) {
       throw new Error('Miniprogram not launched. Call launch() first.');
@@ -167,20 +194,16 @@ class MiniProgramDriver {
 
     try {
       const page = await this.miniProgram.currentPage();
-      logger.debug('Got current page', { path: page.path });
       return page;
     } catch (error) {
       logger.error('Failed to get current page', { error: error.message });
       
-      // Check if it's a connection error
       if (error.message.includes('Connection closed')) {
         logger.warn('Connection lost, attempting to recover...');
         this.connectionHealthy = false;
         
-        // Try to reconnect
         const recovered = await this.attemptReconnect();
         if (recovered) {
-          // Retry the operation
           return await this.miniProgram.currentPage();
         }
       }
@@ -189,23 +212,13 @@ class MiniProgramDriver {
     }
   }
 
-  /**
-   * Attempt to reconnect to the miniprogram
-   * @returns {Promise<boolean>}
-   */
   async attemptReconnect() {
     logger.info('Attempting to reconnect to miniprogram...');
     
     try {
-      // Close existing connection
       await this.forceClose();
-      
-      // Wait a bit before reconnecting
       await this.sleep(2000);
-      
-      // Relaunch
-      await this.launch();
-      
+      await this.connect();
       logger.info('Reconnection successful');
       return true;
     } catch (error) {
@@ -214,46 +227,35 @@ class MiniProgramDriver {
     }
   }
 
-  /**
-   * Navigate back
-   */
   async navigateBack() {
     if (!this.miniProgram) {
       throw new Error('Miniprogram not launched');
     }
 
     try {
-      logger.info('Navigating back');
       await this.miniProgram.navigateBack();
-      await this.sleep(1000); // Wait for navigation
+      await this.sleep(1000);
     } catch (error) {
       logger.error('Failed to navigate back', { error: error.message });
       throw error;
     }
   }
 
-  /**
-   * Relaunch to specific page
-   * @param {string} path - Page path
-   */
   async reLaunch(path) {
     if (!this.miniProgram) {
       throw new Error('Miniprogram not launched');
     }
 
     try {
-      logger.info('Relaunching to page', { path });
       await this.miniProgram.reLaunch(path);
-      await this.sleep(2000); // Wait for page load
+      await this.sleep(2000);
     } catch (error) {
       logger.error('Failed to relaunch', { error: error.message, path });
       
-      // Check if it's a connection error
       if (error.message.includes('Connection closed')) {
         logger.warn('Connection lost during reLaunch, attempting to recover...');
         const recovered = await this.attemptReconnect();
         if (recovered) {
-          // Retry the operation
           await this.miniProgram.reLaunch(path);
           await this.sleep(2000);
           return;
@@ -264,10 +266,6 @@ class MiniProgramDriver {
     }
   }
 
-  /**
-   * Get system info
-   * @returns {Promise<Object>} System information
-   */
   async getSystemInfo() {
     if (!this.miniProgram) {
       throw new Error('Miniprogram not launched');
@@ -275,7 +273,6 @@ class MiniProgramDriver {
 
     try {
       const systemInfo = await this.miniProgram.systemInfo();
-      logger.debug('Got system info', systemInfo);
       return systemInfo;
     } catch (error) {
       logger.error('Failed to get system info', { error: error.message });
@@ -283,33 +280,20 @@ class MiniProgramDriver {
     }
   }
 
-  /**
-   * Get miniprogram instance
-   * @returns {Object} miniProgram instance
-   */
   getInstance() {
     if (!this.miniProgram) {
-      throw new Error('Miniprogram not launched. Call launch() first.');
+      throw new Error('Miniprogram not launched. Call launch() or connect() first.');
     }
     return this.miniProgram;
   }
 
-  /**
-   * Check if miniprogram is launched
-   * @returns {boolean}
-   */
   isReady() {
     return this.isLaunched && this.miniProgram !== null;
   }
 
-  /**
-   * Sleep utility
-   * @param {number} ms - Milliseconds to sleep
-   */
   sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 }
 
-// Export singleton instance
 module.exports = new MiniProgramDriver();

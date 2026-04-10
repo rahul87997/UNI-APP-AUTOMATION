@@ -15,7 +15,6 @@ A scalable, production-ready test automation framework for WeChat miniprograms u
 - ✅ Custom assertions
 - ✅ Logging and debugging
 - ✅ CI/CD ready
-
 ## 📁 Project Structure
 
 ```
